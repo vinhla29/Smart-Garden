@@ -1,0 +1,18 @@
+# Bi mat - KHONG commit token / mat khau
+firmware/*/include/secrets.h
+gateway/config.yaml
+.env
+
+# Build / moi truong
+.pio/
+.vscode/
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+*.exe
+firmware/tests/t
+
+# Du lieu chay Gateway (log tho, SQLite). So lieu chon loc de bao cao chep sang docs/
+gateway/data/
