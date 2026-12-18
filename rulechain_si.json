@@ -1,0 +1,582 @@
+{
+  "ruleChain": {
+    "additionalInfo": {
+      "description": "Tuoi cay tu chan doan: tuoi tu dong, quat, alarm"
+    },
+    "name": "SI Smart Irrigation",
+    "type": "CORE",
+    "firstRuleNodeId": null,
+    "root": false,
+    "debugMode": false,
+    "configuration": null
+  },
+  "metadata": {
+    "firstNodeIndex": 0,
+    "nodes": [
+      {
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 40,
+          "layoutY": 150
+        },
+        "type": "org.thingsboard.rule.engine.filter.TbMsgTypeSwitchNode",
+        "name": "Loai ban tin",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "version": 0
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 300,
+          "layoutY": 150
+        },
+        "type": "org.thingsboard.rule.engine.telemetry.TbMsgTimeseriesNode",
+        "name": "Luu telemetry",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "defaultTTL": 0,
+          "useServerTs": false,
+          "skipLatestPersistence": false
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 300,
+          "layoutY": 600
+        },
+        "type": "org.thingsboard.rule.engine.telemetry.TbMsgAttributesNode",
+        "name": "Luu client attribute",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "scope": "CLIENT_SCOPE",
+          "notifyDevice": false,
+          "sendAttributesUpdatedNotification": false,
+          "updateAttributesOnlyOnValueChange": true
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 560,
+          "layoutY": 150
+        },
+        "type": "org.thingsboard.rule.engine.filter.TbDeviceTypeSwitchNode",
+        "name": "Theo profile",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "version": 0
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 820,
+          "layoutY": 40
+        },
+        "type": "org.thingsboard.rule.engine.metadata.TbGetAttributesNode",
+        "name": "Lay soil_min (server attr)",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "clientAttributeNames": [],
+          "sharedAttributeNames": [],
+          "serverAttributeNames": [
+            "soil_min"
+          ],
+          "latestTsKeyNames": [],
+          "tellFailureIfAbsent": false,
+          "getLatestValueWithTs": false
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 1080,
+          "layoutY": 40
+        },
+        "type": "org.thingsboard.rule.engine.metadata.TbGetRelatedAttributeNode",
+        "name": "Lay fan cua SI-Actuator",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "attrMapping": {
+            "fan": "act_fan"
+          },
+          "telemetry": true,
+          "relationsQuery": {
+            "direction": "FROM",
+            "maxLevel": 1,
+            "fetchLastLevelOnly": false,
+            "filters": [
+              {
+                "relationType": "Controls",
+                "entityTypes": [
+                  "DEVICE"
+                ]
+              }
+            ]
+          }
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 1340,
+          "layoutY": 0
+        },
+        "type": "org.thingsboard.rule.engine.filter.TbJsFilterNode",
+        "name": "Tuoi? (soil < soil_min, bon con nuoc)",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "tbelScript": "// Nhanh Tuoi (T12): dat kho hon soil_min (server attribute, mac dinh 35 %) va bon con nuoc\nvar smin = metadata.ss_soil_min != null ? parseFloat(metadata.ss_soil_min) : 35.0;\nreturn msg.soil != null && msg.soil < smin && msg.tank_ok == 1;\n",
+          "jsScript": "return false;"
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 1600,
+          "layoutY": 0
+        },
+        "type": "org.thingsboard.rule.engine.transform.TbTransformMsgNode",
+        "name": "Lenh water (src=rule)",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "tbelScript": "// Tao lenh RPC water cho SI-Actuator. Gateway tu chan lenh lap bang thoi gian nghi 5 phut\nreturn {msg: {method: \"water\", params: {sec: 5, src: \"rule\"}}, metadata: metadata, msgType: msgType};\n",
+          "jsScript": "return {msg: msg, metadata: metadata, msgType: msgType};"
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 1340,
+          "layoutY": 110
+        },
+        "type": "org.thingsboard.rule.engine.filter.TbJsSwitchNode",
+        "name": "Quat can doi?",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "tbelScript": "// Nhanh Quat (T12): bat khi T > 32 hoac RH > 85; tat khi T < 30 va RH < 80 (co tre).\n// Chi gui lenh khi trang thai can doi: act_fan = telemetry \"fan\" moi nhat cua SI-Actuator\nif (msg.temp == null || msg.hum == null) { return []; }\nvar fan = metadata.act_fan != null ? parseInt(metadata.act_fan) : -1;\nif ((msg.temp > 32 || msg.hum > 85) && fan != 1) { return [\"On\"]; }\nif (msg.temp < 30 && msg.hum < 80 && fan != 0) { return [\"Off\"]; }\nreturn [];\n",
+          "jsScript": "return [];"
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 1600,
+          "layoutY": 90
+        },
+        "type": "org.thingsboard.rule.engine.transform.TbTransformMsgNode",
+        "name": "Lenh setFan true",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "tbelScript": "return {msg: {method: \"setFan\", params: {state: true, src: \"rule\"}}, metadata: metadata, msgType: msgType};\n",
+          "jsScript": "return {msg: msg, metadata: metadata, msgType: msgType};"
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 1600,
+          "layoutY": 170
+        },
+        "type": "org.thingsboard.rule.engine.transform.TbTransformMsgNode",
+        "name": "Lenh setFan false",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "tbelScript": "return {msg: {method: \"setFan\", params: {state: false, src: \"rule\"}}, metadata: metadata, msgType: msgType};\n",
+          "jsScript": "return {msg: msg, metadata: metadata, msgType: msgType};"
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 1860,
+          "layoutY": 60
+        },
+        "type": "org.thingsboard.rule.engine.transform.TbChangeOriginatorNode",
+        "name": "Sang SI-Actuator (relation Controls)",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "originatorSource": "RELATED",
+          "entityType": null,
+          "entityNamePattern": null,
+          "relationsQuery": {
+            "direction": "FROM",
+            "maxLevel": 1,
+            "fetchLastLevelOnly": false,
+            "filters": [
+              {
+                "relationType": "Controls",
+                "entityTypes": [
+                  "DEVICE"
+                ]
+              }
+            ]
+          }
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 2120,
+          "layoutY": 60
+        },
+        "type": "org.thingsboard.rule.engine.rpc.TbSendRPCRequestNode",
+        "name": "RPC xuong Gateway",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "timeoutInSeconds": 60
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 820,
+          "layoutY": 260
+        },
+        "type": "org.thingsboard.rule.engine.filter.TbJsSwitchNode",
+        "name": "Nhiet > 38?",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "tbelScript": "// Nhiet cao (T13): T > 38 tao alarm; T < 37 xoa (tre 1 do de khong nhap nhay)\nif (msg.temp == null) { return []; }\nif (msg.temp > 38) { return [\"High\"]; }\nif (msg.temp < 37) { return [\"Normal\"]; }\nreturn [];\n",
+          "jsScript": "return [];"
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 1080,
+          "layoutY": 230
+        },
+        "type": "org.thingsboard.rule.engine.action.TbCreateAlarmNode",
+        "name": "Alarm HighTemperature (Major)",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "alarmDetailsBuildTbel": "return {temp: msg.temp, hum: msg.hum, nguong: 38};\n",
+          "alarmDetailsBuildJs": "return {};",
+          "useMessageAlarmData": false,
+          "overwriteAlarmDetails": true,
+          "dynamicSeverity": false,
+          "alarmType": "HighTemperature",
+          "severity": "MAJOR",
+          "propagate": true,
+          "propagateToOwner": false,
+          "propagateToTenant": false,
+          "relationTypes": []
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 1080,
+          "layoutY": 300
+        },
+        "type": "org.thingsboard.rule.engine.action.TbClearAlarmNode",
+        "name": "Xoa HighTemperature",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "alarmDetailsBuildTbel": "var details = {};\nif (metadata.prevAlarmDetails != null) { details = JSON.parse(metadata.prevAlarmDetails); }\ndetails.cleared = true;\nreturn details;\n",
+          "alarmDetailsBuildJs": "return {};",
+          "alarmType": "HighTemperature"
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 820,
+          "layoutY": 380
+        },
+        "type": "org.thingsboard.rule.engine.filter.TbJsSwitchNode",
+        "name": "Bon can?",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "tbelScript": "// Bon can (T13): tank_ok = 0 -> alarm\nif (msg.tank_ok == null) { return []; }\nreturn msg.tank_ok == 1 ? [\"Ok\"] : [\"Empty\"];\n",
+          "jsScript": "return [];"
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 1080,
+          "layoutY": 360
+        },
+        "type": "org.thingsboard.rule.engine.action.TbCreateAlarmNode",
+        "name": "Alarm TankEmpty (Major)",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "alarmDetailsBuildTbel": "return {dist_mm: msg.dist_mm, ghi_chu: \"Bon can, Node B tu choi bom\"};\n",
+          "alarmDetailsBuildJs": "return {};",
+          "useMessageAlarmData": false,
+          "overwriteAlarmDetails": true,
+          "dynamicSeverity": false,
+          "alarmType": "TankEmpty",
+          "severity": "MAJOR",
+          "propagate": true,
+          "propagateToOwner": false,
+          "propagateToTenant": false,
+          "relationTypes": []
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 1080,
+          "layoutY": 430
+        },
+        "type": "org.thingsboard.rule.engine.action.TbClearAlarmNode",
+        "name": "Xoa TankEmpty",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "alarmDetailsBuildTbel": "var details = {};\nif (metadata.prevAlarmDetails != null) { details = JSON.parse(metadata.prevAlarmDetails); }\ndetails.cleared = true;\nreturn details;\n",
+          "alarmDetailsBuildJs": "return {};",
+          "alarmType": "TankEmpty"
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 820,
+          "layoutY": 500
+        },
+        "type": "org.thingsboard.rule.engine.filter.TbJsSwitchNode",
+        "name": "Tuoi loi?",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "tbelScript": "// Tuoi loi (T13): irrigation_result la NO_FLOW, MISDIRECTED hoac EXTERNAL -> alarm Critical; OK -> xoa\nvar r = msg.irrigation_result;\nif (r == null) { return []; }\nif (r == \"NO_FLOW\" || r == \"MISDIRECTED\" || r == \"EXTERNAL\") { return [\"Fault\"]; }\nif (r == \"OK\") { return [\"Ok\"]; }\nreturn [];\n",
+          "jsScript": "return [];"
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 1080,
+          "layoutY": 480
+        },
+        "type": "org.thingsboard.rule.engine.action.TbCreateAlarmNode",
+        "name": "Alarm IrrigationFault (Critical)",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "alarmDetailsBuildTbel": "return {ket_qua: msg.irrigation_result, delta_d_mm: msg.delta_d_mm, delta_soil: msg.delta_soil};\n",
+          "alarmDetailsBuildJs": "return {};",
+          "useMessageAlarmData": false,
+          "overwriteAlarmDetails": true,
+          "dynamicSeverity": false,
+          "alarmType": "IrrigationFault",
+          "severity": "CRITICAL",
+          "propagate": true,
+          "propagateToOwner": false,
+          "propagateToTenant": false,
+          "relationTypes": []
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 1080,
+          "layoutY": 550
+        },
+        "type": "org.thingsboard.rule.engine.action.TbClearAlarmNode",
+        "name": "Xoa IrrigationFault",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "alarmDetailsBuildTbel": "var details = {};\nif (metadata.prevAlarmDetails != null) { details = JSON.parse(metadata.prevAlarmDetails); }\ndetails.cleared = true;\nreturn details;\n",
+          "alarmDetailsBuildJs": "return {};",
+          "alarmType": "IrrigationFault"
+        }
+      }
+    ],
+    "connections": [
+      {
+        "fromIndex": 0,
+        "toIndex": 1,
+        "type": "Post telemetry"
+      },
+      {
+        "fromIndex": 0,
+        "toIndex": 2,
+        "type": "Post attributes"
+      },
+      {
+        "fromIndex": 0,
+        "toIndex": 12,
+        "type": "RPC Request to Device"
+      },
+      {
+        "fromIndex": 1,
+        "toIndex": 3,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 3,
+        "toIndex": 4,
+        "type": "SI_Sensor"
+      },
+      {
+        "fromIndex": 3,
+        "toIndex": 13,
+        "type": "SI_Sensor"
+      },
+      {
+        "fromIndex": 3,
+        "toIndex": 16,
+        "type": "SI_Sensor"
+      },
+      {
+        "fromIndex": 3,
+        "toIndex": 19,
+        "type": "SI_Actuator"
+      },
+      {
+        "fromIndex": 4,
+        "toIndex": 5,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 5,
+        "toIndex": 6,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 5,
+        "toIndex": 8,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 5,
+        "toIndex": 6,
+        "type": "Failure"
+      },
+      {
+        "fromIndex": 5,
+        "toIndex": 8,
+        "type": "Failure"
+      },
+      {
+        "fromIndex": 6,
+        "toIndex": 7,
+        "type": "True"
+      },
+      {
+        "fromIndex": 7,
+        "toIndex": 11,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 8,
+        "toIndex": 9,
+        "type": "On"
+      },
+      {
+        "fromIndex": 8,
+        "toIndex": 10,
+        "type": "Off"
+      },
+      {
+        "fromIndex": 9,
+        "toIndex": 11,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 10,
+        "toIndex": 11,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 11,
+        "toIndex": 12,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 13,
+        "toIndex": 14,
+        "type": "High"
+      },
+      {
+        "fromIndex": 13,
+        "toIndex": 15,
+        "type": "Normal"
+      },
+      {
+        "fromIndex": 16,
+        "toIndex": 17,
+        "type": "Empty"
+      },
+      {
+        "fromIndex": 16,
+        "toIndex": 18,
+        "type": "Ok"
+      },
+      {
+        "fromIndex": 19,
+        "toIndex": 20,
+        "type": "Fault"
+      },
+      {
+        "fromIndex": 19,
+        "toIndex": 21,
+        "type": "Ok"
+      }
+    ],
+    "ruleChainConnections": null
+  }
+}
