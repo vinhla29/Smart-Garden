@@ -1,4 +1,3 @@
-[README.md](https://github.com/user-attachments/files/36607512/README.md)
 # Smart Garden – Hệ thống tưới cây thông minh tự chẩn đoán lỗi
 
 Bài tập lớn môn **Internet of Things (IoT)**, HK261, Trường ĐH Bách Khoa – ĐHQG-HCM.
