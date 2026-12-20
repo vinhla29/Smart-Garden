@@ -3,7 +3,7 @@
 
 // Demo OTA: doi FW_VERSION thanh "1.1.0", build, upload .bin len CoreIOT, gan cho profile SI_Sensor
 #define FW_TITLE   "SI-Sensor"
-#define FW_VERSION "1.0.0"
+#define FW_VERSION "1.2.0"
 
 #define SENSE_MS     10000   // task_sense
 #define ESPNOW_MS    10000   // gui so do sang Node B

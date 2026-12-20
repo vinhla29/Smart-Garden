@@ -3,6 +3,7 @@
 // 2. Khac phien ban -> GET /api/v1/{token}/firmware?title=..&version=..  ghi bang Update, khoi dong lai
 // 3. Bao current_fw_title, current_fw_version, fw_state qua POST /api/v1/{token}/telemetry
 // Khong bat dau OTA khi dang trong chu ky tuoi (g.busy).
+#include <memory>
 #include "node_a.h"
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
@@ -23,13 +24,14 @@ static String base() {
     return u + "/api/v1/" + SENSOR_TOKEN;
 }
 
+// client phai song lau hon HTTPClient (HTTPClient goi client khi huy) -> khai bao unique_ptr TRUOC HTTPClient
 static WiFiClient *client() {
     if (COREIOT_HTTPS) { auto *c = new WiFiClientSecure(); c->setInsecure(); return c; }
     return new WiFiClient();
 }
 
 static bool post_tm(const String &j) {
-    WiFiClient *c = client();
+    std::unique_ptr<WiFiClient> c(client());
     HTTPClient h;
     bool ok = false;
     if (h.begin(*c, base() + "/telemetry")) {
@@ -37,7 +39,6 @@ static bool post_tm(const String &j) {
         ok = h.POST(j) == 200;
         h.end();
     }
-    delete c;
     return ok;
 }
 
@@ -61,14 +62,14 @@ static void hex(const uint8_t *in, char *out) {
 
 static bool download(const String &title, const String &ver, const String &sum, const String &algo) {
     state("DOWNLOADING");
-    WiFiClient *c = client();
+    std::unique_ptr<WiFiClient> c(client());
     HTTPClient h;
     h.setTimeout(15000);
     if (!h.begin(*c, base() + "/firmware?title=" + title + "&version=" + ver) || h.GET() != 200) {
-        h.end(); delete c; state("FAILED", "http"); return false;
+        h.end(); state("FAILED", "http"); return false;
     }
     int len = h.getSize();
-    if (len <= 0 || !Update.begin(len)) { h.end(); delete c; state("FAILED", "update_begin"); return false; }
+    if (len <= 0 || !Update.begin(len)) { h.end(); state("FAILED", "update_begin"); return false; }
     mbedtls_sha256_context sha;
     mbedtls_sha256_init(&sha);
     mbedtls_sha256_starts(&sha, 0);
@@ -92,7 +93,6 @@ static bool download(const String &title, const String &ver, const String &sum, 
         }
     }
     h.end();
-    delete c;
     uint8_t dg[32];
     mbedtls_sha256_finish(&sha, dg);
     mbedtls_sha256_free(&sha);
@@ -117,7 +117,7 @@ static bool download(const String &title, const String &ver, const String &sum, 
 static void check() {
     if (WiFi.status() != WL_CONNECTED) return;
     if (g.busy) { slog("[OTA] Dang chu ky tuoi -> hoan kiem tra"); return; }
-    WiFiClient *c = client();
+    std::unique_ptr<WiFiClient> c(client());
     HTTPClient h;
     String body;
     int code = -1;
@@ -126,7 +126,6 @@ static void check() {
         if (code == 200) body = h.getString();
         h.end();
     }
-    delete c;
     if (code != 200) { slog("[OTA] Doc attribute loi HTTP %d", code); return; }
     JsonDocument d;
     if (deserializeJson(d, body)) return;
