@@ -100,7 +100,6 @@ Số đo Chương 4 phải lấy trên phần cứng và CoreIOT thật: [docs/m
 
 ## Quy ước nhóm
 
-- Mỗi thành viên commit bằng tài khoản riêng; nhánh `feat/node-a`, `feat/node-b`, `feat/gateway`, gộp vào `main` bằng pull request.
 - Không commit token: `secrets.h`, `config.yaml` nằm trong `.gitignore`.
 - Chân cắm thật ghi vào `pins.h` và `docs/wiring.md`; không đoán chân.
 - Phạm vi dùng công cụ AI ghi trong phụ lục báo cáo.
