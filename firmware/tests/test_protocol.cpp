@@ -43,7 +43,20 @@ int main() {
     // ma ket qua trung voi code Node B YoloUNO
     CHECK(RS_EMPTY == 1 && RS_STALE == 2 && RS_BUSY == 3 && RS_BADCMD == 4, "RS_* khop Node B");
     CHECK(SI_ACK == 3 && CMD_WATER == 1 && CMD_FAN_OFF == 4, "ten SI_/CMD_ khop Node B");
+    CHECK(C_WATER_DS == 5 && CMD_WATER_DS == 5 && PUMP_MAX_S * 10 <= 255, "lenh bom theo 0,1 s vua 1 byte");
     CHECK(si_reason(RS_BUSY)[0] == 'b' && siReason(-1)[0] == 'n', "ly do busy / B khong tra loi");
+
+    si_tank_t tk = {TANK_CONFIRM, false};
+    CHECK(!tk.ok, "chua do lan nao -> chua cho bom");
+    CHECK(si_tank_step(&tk, 120, 135, TANK_CONFIRM), "duoi nguong -> con nuoc");
+    CHECK(si_tank_step(&tk, 137, 135, TANK_CONFIRM), "qua nguong 1 lan (song nuoc) -> van con");
+    CHECK(si_tank_step(&tk, 130, 135, TANK_CONFIRM), "lai duoi nguong -> dem lai tu dau");
+    si_tank_step(&tk, 137, 135, TANK_CONFIRM);
+    CHECK(!si_tank_step(&tk, 136, 135, TANK_CONFIRM), "2 lan lien tiep qua nguong -> can");
+    CHECK(!si_tank_step(&tk, NAN, 135, TANK_CONFIRM), "mat phan hoi sieu am -> can");
+    CHECK(si_tank_step(&tk, 100, 135, 1) && !si_tank_step(&tk, 140, 135, 1), "do cham (trung vi 5 mau): 1 lan la du");
+    CHECK(!si_tank_step(&tk, 134, 135, 1), "vua can: len lai 1 mm chua tinh co nuoc (tre 3 mm)");
+    CHECK(si_tank_step(&tk, 131.5f, 135, 1), "len lai qua 3 mm -> co nuoc");
 
     printf("\n%s (%d loi)\n", fails ? "THAT BAI" : "TAT CA DAT", fails);
     return fails ? 1 : 0;

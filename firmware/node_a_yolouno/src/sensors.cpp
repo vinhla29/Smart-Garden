@@ -6,6 +6,8 @@
 
 static int dry_mv = SOIL_DRY_MV, wet_mv = SOIL_WET_MV;
 static bool dht_ok = false;
+static float d_max = D_MAX_MM;                     // muc can, Gateway co the dat nho hon (lenh dmax)
+static si_tank_t tk = {TANK_CONFIRM, false};
 
 // ---------- gia lap (chi de thu) ----------
 static struct { volatile bool on; float soil, dist, dd, dm, temp; } sim = {false, 30, 80, 0, 0, NAN};
@@ -41,6 +43,40 @@ static float us_once() {
     unsigned long us = pulseIn(PIN_ECHO, HIGH, US_TIMEOUT_US);
     if (us == 0) return NAN;
     return us * 0.1715f;   // 343 m/s, chia 2 chieu -> mm
+}
+
+// 1 mau sieu am (ca khi dang gia lap), dung de do nhanh luc bom
+static float dist_once() {
+    if (sim.on) return sim.dist < 0 ? NAN : sim.dist + jitter(0.5f);
+    return us_once();
+}
+
+// cap nhat con nuoc / can; doi trang thai thi bao Gateway
+static bool tank_upd(float d, uint8_t need) {
+    xSemaphoreTake(g_mtx, portMAX_DELAY);
+    bool old = g.tank_ok;
+    bool ok = si_tank_step(&tk, d, d_max, need);
+    g.tank_ok = ok;
+    xSemaphoreGive(g_mtx);
+    if (ok != old) slog("[TANK] %s: d=%.0f mm, nguong %.0f mm", ok ? "Co nuoc" : "BON CAN -> khoa bom", d, d_max);
+    return ok;
+}
+
+float tank_dmax() { return d_max; }
+
+// mm <= 0: ve lai D_MAX_MM. Chi nhan muc nong hon D_MAX_MM (lo sai thi chi khoa bom som hon)
+void tank_set_dmax(int32_t id, float mm) {
+    if (mm > 0 && (mm < 20 || mm > D_MAX_MM)) {
+        link_ack(id, false, "dmax_ngoai_khoang", "\"dmax\":" + fnum(d_max, 0) + ",\"d_max_fw\":" + String(D_MAX_MM));
+        return;
+    }
+    d_max = mm > 0 ? mm : D_MAX_MM;
+    Preferences p;
+    p.begin("tank", false);
+    p.putFloat("dmax", d_max);
+    p.end();
+    slog("[TANK] Nguong bon can = %.0f mm", d_max);
+    link_ack(id, true, nullptr, "\"dmax\":" + fnum(d_max, 0));
 }
 
 static void sort_f(float *a, int n) {
@@ -164,7 +200,7 @@ static Reading read_all(int32_t id) {
         r.soil = sim.soil + jitter(0.3f);
         if (!isnan(sim.temp)) r.temp = sim.temp;
     }
-    r.tank_ok = !isnan(r.dist_mm) && r.dist_mm <= D_MAX_MM;
+    r.tank_ok = tank_upd(r.dist_mm, 1);   // trung vi 5 mau: 1 lan la du
     return r;
 }
 
@@ -210,9 +246,13 @@ void sensors_begin() {
     dry_mv = p.getInt("dry", SOIL_DRY_MV);
     wet_mv = p.getInt("wet", SOIL_WET_MV);
     p.end();
+    p.begin("tank", true);
+    d_max = p.getFloat("dmax", D_MAX_MM);
+    p.end();
+    if (d_max > D_MAX_MM) d_max = D_MAX_MM;
     Wire.begin(PIN_SDA, PIN_SCL, 100000);
     dht_ok = dht_present();
-    slog("[SENSE] am dat kho=%d uot=%d mV, DHT20 %s", dry_mv, wet_mv, dht_ok ? "OK" : "KHONG thay");
+    slog("[SENSE] am dat kho=%d uot=%d mV, DHT20 %s, bon can khi d > %.0f mm", dry_mv, wet_mv, dht_ok ? "OK" : "KHONG thay", d_max);
 }
 
 void task_sense(void *) {
@@ -221,11 +261,18 @@ void task_sense(void *) {
         o.kind = 0;
         o.r = read_all(-1);
         xQueueSend(q_out, &o, pdMS_TO_TICKS(100));
-        // cho het chu ky, hoac co lenh readNow / measure
+        // cho het chu ky, hoac co lenh readNow / measure. Dang bom: do muc nuoc moi 0,3 s
         uint32_t t0 = millis();
         SenseReq rq;
         while (millis() - t0 < SENSE_MS) {
-            if (xQueueReceive(q_req, &rq, pdMS_TO_TICKS(SENSE_MS - (millis() - t0))) != pdTRUE) break;
+            uint32_t left = SENSE_MS - (millis() - t0);
+            if (xQueueReceive(q_req, &rq, pdMS_TO_TICKS(min<uint32_t>(left, TANK_FAST_MS))) != pdTRUE) {
+                xSemaphoreTake(g_mtx, portMAX_DELAY);
+                bool pump = g.pump;
+                xSemaphoreGive(g_mtx);
+                if (pump) tank_upd(dist_once(), TANK_CONFIRM);
+                continue;
+            }
             Out x = {};
             if (rq.kind == 1) { x.kind = 0; x.r = read_all(rq.id); }
             else { x.kind = 1; x.m = measure(rq.id, rq.n); }

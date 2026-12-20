@@ -41,6 +41,7 @@ struct State {
     Reading r;
     bool pump, fan, link_b;
     uint32_t b_ms;
+    bool tank_ok;        // con nuoc tren muc hut (task_sense cap nhat, dang bom thi 0,3 s/lan)
     uint8_t gw_fault;    // khoa loi tu Gateway (ma FT_*)
     bool busy;           // dang trong chu ky tuoi -> khong OTA
 };
@@ -61,6 +62,8 @@ String fnum(float v, int d = 1);
 void sensors_begin();
 void task_sense(void *);
 void soil_calibrate(int32_t id, const char *point);
+void tank_set_dmax(int32_t id, float mm);
+float tank_dmax();
 // gia lap so do de thu khi chua co dat, bon nuoc. Ban tin co "sim":1, KHONG dung lam so lieu bao cao
 void sim_set(bool on, float soil, float dist, float dd, float dm, float temp);
 void sim_pumped();

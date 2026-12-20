@@ -42,7 +42,7 @@ void link_begin() { out_mtx = xSemaphoreCreateMutex(); }
 
 static void send_hello() {
     link_send("{\"t\":\"hello\",\"fw_title\":\"" FW_TITLE "\",\"fw_version\":\"" FW_VERSION "\",\"mac\":\"" +
-              WiFi.macAddress() + "\"}");
+              WiFi.macAddress() + "\",\"dmax\":" + fnum(tank_dmax(), 0) + "}");
 }
 
 static void send_data(const Reading &r) {
@@ -83,13 +83,16 @@ static void handle(const String &line) {
     }
     int32_t id = in["id"] | -1;
     String cmd = in["cmd"] | "";
-    if (cmd == "water") to_b(id, C_WATER, (uint8_t)constrain((int)(in["sec"] | 5), 1, 255));
+    if (cmd == "water" && in["ds"].is<int>())   // {"cmd":"water","ds":35} = 3,5 s
+        to_b(id, C_WATER_DS, (uint8_t)constrain((int)in["ds"], 1, PUMP_MAX_S * 10));
+    else if (cmd == "water") to_b(id, C_WATER, (uint8_t)constrain((int)(in["sec"] | 5), 1, 255));
     else if (cmd == "stop") to_b(id, C_STOP, 0);
     else if (cmd == "fan") to_b(id, (in["state"] | false) ? C_FAN_ON : C_FAN_OFF, 0);
     else if (cmd == "readNow" || cmd == "measure") {
         SenseReq rq = {(uint8_t)(cmd == "readNow" ? 1 : 2), id, in["n"] | 15};
         if (xQueueSend(q_req, &rq, pdMS_TO_TICKS(50)) != pdTRUE) link_ack(id, false, "busy");
     } else if (cmd == "calibrate") soil_calibrate(id, in["point"] | "");
+    else if (cmd == "dmax") tank_set_dmax(id, in["mm"] | 0.0f);   // {"cmd":"dmax","mm":135}; 0 = ve D_MAX_MM
     else if (cmd == "sim") {   // {"cmd":"sim","on":true,"soil":30,"dist_mm":80,"dd":12,"dm":8}; dist_mm -1 = mat phan hoi
         sim_set(in["on"] | true, in["soil"] | NAN, in["dist_mm"] | NAN, in["dd"] | 0.0f, in["dm"] | 0.0f, in["temp"] | NAN);
         link_ack(id, true);

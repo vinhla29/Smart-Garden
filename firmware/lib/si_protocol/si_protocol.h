@@ -7,7 +7,8 @@
 
 enum { PK_DATA = 1, PK_CMD = 2, PK_ACK = 3 };
 enum { NODE_A = 1, NODE_B = 2 };
-enum { C_NONE = 0, C_WATER = 1, C_STOP = 2, C_FAN_ON = 3, C_FAN_OFF = 4 };
+// C_WATER: arg = so giay. C_WATER_DS: arg = phan muoi giay (35 = 3,5 s), de tuoi theo mL
+enum { C_NONE = 0, C_WATER = 1, C_STOP = 2, C_FAN_ON = 3, C_FAN_OFF = 4, C_WATER_DS = 5 };
 enum { FT_OK = 0, FT_NO_FLOW = 1, FT_MISDIRECTED = 2, FT_EXTERNAL = 3, FT_TANK_EMPTY = 4, FT_SENSOR_FAULT = 5 };
 // Ket qua lenh, Node B ghi vao reserved[0] cua goi ACK (theo ma cua Node B YoloUNO)
 enum { RS_OK = 0, RS_TANK_EMPTY = 1, RS_NO_LEVEL = 2, RS_BUSY = 3, RS_BAD_ARG = 4 };
@@ -21,6 +22,7 @@ enum { RS_OK = 0, RS_TANK_EMPTY = 1, RS_NO_LEVEL = 2, RS_BUSY = 3, RS_BAD_ARG = 
 #define CMD_STOP    C_STOP
 #define CMD_FAN_ON  C_FAN_ON
 #define CMD_FAN_OFF C_FAN_OFF
+#define CMD_WATER_DS C_WATER_DS
 #define RS_EMPTY    RS_TANK_EMPTY
 #define RS_STALE    RS_NO_LEVEL
 #define RS_BADCMD   RS_BAD_ARG
@@ -35,7 +37,7 @@ typedef struct __attribute__((packed)) {
     float    light;      // %
     float    dist_mm;    // sieu am -> mat nuoc
     uint8_t  cmd;        // 0 none,1 water,2 stop,3 fan on,4 fan off
-    uint8_t  arg;        // so giay bom
+    uint8_t  arg;        // so giay bom (C_WATER) hoac phan muoi giay (C_WATER_DS)
     uint8_t  pump_state, fan_state;
     uint8_t  tank_ok;
     uint8_t  fault;      // 0 OK,1 NO_FLOW,2 MISDIRECTED,3 EXTERNAL,4 TANK_EMPTY,5 SENSOR_FAULT
@@ -81,6 +83,23 @@ static inline uint8_t si_pump_check(uint8_t sec, bool tank_ok, bool has_level, u
 }
 
 static inline uint8_t si_clamp_sec(uint8_t sec) { return sec > PUMP_MAX_S ? PUMP_MAX_S : sec; }
+
+// Chong chay kho (muc 6.3). Dang bom: Node A do nhanh va gui muc nuoc sang Node B thuong xuyen
+#define TANK_FAST_MS 300   // dang bom: do sieu am moi 0,3 s
+#define TANK_SEND_MS 500   // dang bom: gui muc nuoc sang Node B moi 0,5 s (doi trang thai thi gui ngay)
+#define TANK_CONFIRM 2     // do nhanh 1 mau: 2 lan lien tiep qua nguong moi bao can (song nuoc luc bom)
+#define TANK_HYST_MM 3     // da can: mat nuoc phai len lai 3 mm moi tinh la co nuoc (khong nhay qua lai o nguong)
+
+typedef struct { uint8_t over; bool ok; } si_tank_t;   // khoi tao {TANK_CONFIRM, false}: chua do = chua cho bom
+
+// d: khoang cach toi mat nuoc (NAN = mat phan hoi). need: so lan qua nguong lien tiep moi bao can
+static inline bool si_tank_step(si_tank_t *t, float d, float d_max, uint8_t need) {
+    float lim = t->ok ? d_max : d_max - TANK_HYST_MM;
+    if (isnan(d) || d > lim) { if (t->over < 255) t->over++; }
+    else t->over = 0;
+    t->ok = t->over < need;
+    return t->ok;
+}
 
 static inline const char *si_reason(uint8_t r) {
     switch (r) {

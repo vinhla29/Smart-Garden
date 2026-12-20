@@ -51,14 +51,14 @@ static void learn_b() {
 uint8_t pkt_fault() {
     if (g.gw_fault) return g.gw_fault;
     if (g.r.err & (E_US | E_SOIL)) return FT_SENSOR_FAULT;
-    if (!g.r.tank_ok) return FT_TANK_EMPTY;
+    if (!g.tank_ok) return FT_TANK_EMPTY;
     return FT_OK;
 }
 
 static void fill(si_packet_t &p) {
     xSemaphoreTake(g_mtx, portMAX_DELAY);
     p.soil = g.r.soil; p.temp = g.r.temp; p.hum = g.r.hum; p.light = g.r.light; p.dist_mm = g.r.dist_mm;
-    p.tank_ok = g.r.tank_ok;
+    p.tank_ok = g.tank_ok;
     p.pump_state = g.pump; p.fan_state = g.fan;
     p.fault = pkt_fault();
     xSemaphoreGive(g_mtx);
@@ -113,7 +113,7 @@ static void do_cmd(const BCmd &c) {
     BRes r = {ok, ok ? ack_pkt.reserved[0] : (uint8_t)RS_OK, ok && ack_pkt.pump_state, ok && ack_pkt.fan_state};
     if (ok) b_seen(ack_pkt.pump_state, ack_pkt.fan_state, "ack");
     bool done = ok && r.res == RS_OK;
-    if (done && c.cmd == C_WATER) sim_pumped();
+    if (done && (c.cmd == C_WATER || c.cmd == C_WATER_DS)) sim_pumped();
     if (c.src == SRC_WEB) { xQueueOverwrite(q_web, &r); return; }
     if (!ok) link_ack(c.id, false, "no_ack_b");
     else link_ack(c.id, done, done ? nullptr : si_reason(r.res),
@@ -139,9 +139,10 @@ void espnow_begin() {
 
 void task_espnow(void *) {
     uint32_t next = millis() + 2000;
+    bool sent_ok = false;
     for (;;) {
         int32_t w = (int32_t)(next - millis());
-        QueueSetMemberHandle_t q = xQueueSelectFromSet(q_set, pdMS_TO_TICKS(w > 0 ? w : 0));
+        QueueSetMemberHandle_t q = xQueueSelectFromSet(q_set, pdMS_TO_TICKS(w > 100 ? 100 : (w > 0 ? w : 0)));
         if (q == q_cmd) {
             BCmd c;
             if (xQueueReceive(q_cmd, &c, 0)) do_cmd(c);
@@ -149,18 +150,21 @@ void task_espnow(void *) {
             si_packet_t d;
             if (xQueueReceive(q_b, &d, 0)) { learn_b(); b_seen(d.pump_state, d.fan_state, "b"); }
         }
-        if ((int32_t)(millis() - next) >= 0) {   // DATA dinh ky 10 s (Node B can so muc nuoc)
+        xSemaphoreTake(g_mtx, portMAX_DELAY);
+        bool lost = g.link_b && millis() - g.b_ms > LINK_B_MS;
+        if (lost) g.link_b = false;
+        bool pump = g.pump, fan = g.fan, ok = g.tank_ok;
+        xSemaphoreGive(g_mtx);
+        // DATA dinh ky 10 s; dang bom 0,5 s; con nuoc <-> can thi gui ngay (Node B tat bom)
+        if (pump && (int32_t)(next - millis()) > TANK_SEND_MS) next = millis() + TANK_SEND_MS;
+        if ((int32_t)(millis() - next) >= 0 || ok != sent_ok) {
             si_packet_t p;
             si_init(&p, PK_DATA, NODE_A, ++seq);
             fill(p);
             esp_now_send(b_known ? b_mac : BC, (uint8_t *)&p, sizeof(p));
-            next = millis() + ESPNOW_MS;
+            sent_ok = ok;
+            next = millis() + (pump ? TANK_SEND_MS : ESPNOW_MS);
         }
-        xSemaphoreTake(g_mtx, portMAX_DELAY);
-        bool lost = g.link_b && millis() - g.b_ms > LINK_B_MS;
-        if (lost) g.link_b = false;
-        bool pump = g.pump, fan = g.fan;
-        xSemaphoreGive(g_mtx);
         if (lost) {
             slog("[ESPNOW] Mat lien lac Node B (> %d s)", LINK_B_MS / 1000);
             link_send("{\"t\":\"act\",\"pump\":" + String(pump) + ",\"fan\":" + String(fan) + ",\"link_b\":0,\"src\":\"timeout\"}");
