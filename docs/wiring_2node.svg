@@ -1,0 +1,164 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="960" viewBox="0 0 1500 960" font-family="Arial, Helvetica, sans-serif">
+  <defs>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#37474f"/>
+    </marker>
+    <marker id="arB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#1565c0"/>
+    </marker>
+  </defs>
+  <rect width="1500" height="960" fill="#ffffff"/>
+  <text x="750" y="40" text-anchor="middle" font-size="26" font-weight="bold" fill="#1d2733">Sơ đồ kết nối 2 node — Hệ thống tưới cây tự chẩn đoán</text>
+  <text x="750" y="66" text-anchor="middle" font-size="15" fill="#56606b">Chân theo docs/wiring.md và pins.h (đã thử trên mạch 05/12/2026). GPIO = số chân ESP32-S3 trên YoloUNO</text>
+
+  <!-- ================= NODE A ================= -->
+  <rect x="400" y="100" width="250" height="560" rx="14" fill="#e3f2fd" stroke="#1565c0" stroke-width="3"/>
+  <text x="525" y="135" text-anchor="middle" font-size="22" font-weight="bold" fill="#0d47a1">NODE A</text>
+  <text x="525" y="158" text-anchor="middle" font-size="15" fill="#0d47a1">YoloUNO — cảm biến</text>
+  <text x="525" y="178" text-anchor="middle" font-size="12.5" fill="#455a64">MAC A4:CB:8F:F1:10:38 · COM14</text>
+  <!-- ports -->
+  <g font-size="14" font-weight="bold">
+    <rect x="388" y="205" width="110" height="38" rx="6" fill="#e53935"/><text x="443" y="229" text-anchor="middle" fill="#fff">Cổng I2C (đỏ)</text>
+    <rect x="388" y="335" width="110" height="38" rx="6" fill="#fbc02d"/><text x="443" y="359" text-anchor="middle" fill="#222">A1-A0</text>
+    <rect x="388" y="455" width="110" height="38" rx="6" fill="#fbc02d"/><text x="443" y="479" text-anchor="middle" fill="#222">A3-A2</text>
+    <rect x="388" y="575" width="110" height="38" rx="6" fill="#eceff1" stroke="#90a4ae"/><text x="443" y="599" text-anchor="middle" fill="#222">D4-D3</text>
+    <rect x="470" y="648" width="110" height="30" rx="6" fill="#455a64"/><text x="525" y="668" text-anchor="middle" fill="#fff">USB-C</text>
+  </g>
+  <text x="525" y="300" text-anchor="middle" font-size="13" fill="#37474f">đo mỗi 10 s</text>
+  <text x="525" y="318" text-anchor="middle" font-size="13" fill="#37474f">khi bơm: siêu âm mỗi 0,3 s</text>
+  <text x="525" y="336" text-anchor="middle" font-size="13" fill="#37474f"></text>
+
+  <!-- sensors -->
+  <g font-size="14">
+    <rect x="40" y="190" width="250" height="70" rx="10" fill="#fff" stroke="#e53935" stroke-width="2"/>
+    <text x="165" y="218" text-anchor="middle" font-weight="bold" font-size="16">DHT20</text>
+    <text x="165" y="240" text-anchor="middle" fill="#455a64">nhiệt độ, độ ẩm KK · I2C 0x38</text>
+    <line x1="290" y1="224" x2="388" y2="224" stroke="#e53935" stroke-width="3"/>
+    <text x="339" y="212" text-anchor="middle" font-size="12" fill="#b71c1c">SDA 11</text>
+    <text x="339" y="244" text-anchor="middle" font-size="12" fill="#b71c1c">SCL 12</text>
+
+    <rect x="40" y="320" width="250" height="70" rx="10" fill="#fff" stroke="#f9a825" stroke-width="2"/>
+    <text x="165" y="348" text-anchor="middle" font-weight="bold" font-size="16">Cảm biến ẩm đất</text>
+    <text x="165" y="370" text-anchor="middle" fill="#455a64">2 que, cắm vào chậu</text>
+    <line x1="290" y1="354" x2="388" y2="354" stroke="#f9a825" stroke-width="3"/>
+    <text x="339" y="342" text-anchor="middle" font-size="12" fill="#8d6e00">GPIO1</text>
+
+    <rect x="40" y="440" width="250" height="70" rx="10" fill="#fff" stroke="#f9a825" stroke-width="2"/>
+    <text x="165" y="468" text-anchor="middle" font-weight="bold" font-size="16">Cảm biến ánh sáng</text>
+    <text x="165" y="490" text-anchor="middle" fill="#455a64">mV giảm khi sáng</text>
+    <line x1="290" y1="474" x2="388" y2="474" stroke="#f9a825" stroke-width="3"/>
+    <text x="339" y="462" text-anchor="middle" font-size="12" fill="#8d6e00">GPIO3</text>
+
+    <rect x="40" y="560" width="250" height="70" rx="10" fill="#fff" stroke="#607d8b" stroke-width="2"/>
+    <text x="165" y="588" text-anchor="middle" font-weight="bold" font-size="16">Siêu âm HC-SR04</text>
+    <text x="165" y="610" text-anchor="middle" fill="#455a64">trên nắp bồn, nhìn xuống nước</text>
+    <line x1="290" y1="594" x2="388" y2="594" stroke="#607d8b" stroke-width="3"/>
+    <text x="339" y="582" text-anchor="middle" font-size="12" fill="#37474f">TRIG 6</text>
+    <text x="339" y="614" text-anchor="middle" font-size="12" fill="#37474f">ECHO 7</text>
+  </g>
+  <text x="40" y="650" font-size="12.5" fill="#b71c1c">ECHO lên 5 V → cầu chia 1 kΩ nối tiếp</text><text x="40" y="666" font-size="12.5" fill="#b71c1c">+ 2 kΩ xuống GND trước GPIO7</text>
+
+  <!-- tank sketch under sensors -->
+  <g>
+    <path d="M70,700 L90,840 L230,840 L250,700" fill="none" stroke="#546e7a" stroke-width="3"/>
+    <path d="M77,745 L88,838 L232,838 L243,745 z" fill="#90caf9" opacity="0.8"/>
+    <rect x="125" y="676" width="70" height="20" rx="4" fill="#37474f"/>
+    <text x="160" y="691" text-anchor="middle" font-size="11" fill="#fff">HC-SR04</text>
+    <line x1="160" y1="696" x2="160" y2="745" stroke="#37474f" stroke-dasharray="4 4"/>
+    <text x="168" y="725" font-size="12" fill="#37474f">d (mm)</text>
+    <rect x="185" y="805" width="34" height="26" rx="4" fill="#2e7d32"/>
+    <text x="202" y="823" text-anchor="middle" font-size="11" fill="#fff">bơm</text>
+    <path d="M202,805 L202,770 Q202,760 212,760 L290,760" fill="none" stroke="#2e7d32" stroke-width="3"/>
+    <text x="295" y="764" font-size="12" fill="#2e7d32">→ chậu</text>
+    <text x="160" y="868" text-anchor="middle" font-size="13" fill="#455a64">Bồn nước: cảm biến cách mặt nước đầy ≥ 5 cm</text><text x="160" y="886" text-anchor="middle" font-size="13" fill="#2e7d32">Đầu ống ra chậu cao hơn mực nước cao nhất</text>
+  </g>
+
+  <!-- ================= ESP-NOW ================= -->
+  <line x1="650" y1="300" x2="840" y2="300" stroke="#1565c0" stroke-width="4" stroke-dasharray="10 7" marker-end="url(#arB)" marker-start="url(#arB)"/>
+  <text x="745" y="275" text-anchor="middle" font-size="18" font-weight="bold" fill="#1565c0">ESP-NOW</text>
+  <text x="745" y="328" text-anchor="middle" font-size="13" fill="#1565c0">A → B: số đo, tank_ok, lệnh</text>
+  <text x="745" y="346" text-anchor="middle" font-size="13" fill="#1565c0">B → A: trạng thái bơm/quạt</text>
+  <text x="745" y="372" text-anchor="middle" font-size="12.5" fill="#455a64">cùng Wi-Fi 2.4 GHz, cùng kênh</text>
+  <text x="745" y="390" text-anchor="middle" font-size="12.5" fill="#455a64">(log 2 node phải in cùng số kênh)</text>
+
+  <!-- ================= NODE B ================= -->
+  <rect x="840" y="100" width="250" height="400" rx="14" fill="#e8f5e9" stroke="#2e7d32" stroke-width="3"/>
+  <text x="965" y="135" text-anchor="middle" font-size="22" font-weight="bold" fill="#1b5e20">NODE B</text>
+  <text x="965" y="158" text-anchor="middle" font-size="15" fill="#1b5e20">YoloUNO — chấp hành</text>
+  <text x="965" y="178" text-anchor="middle" font-size="12.5" fill="#455a64">MAC F0:F5:BD:45:1B:74 · COM15</text>
+  <g font-size="14" font-weight="bold">
+    <rect x="992" y="215" width="110" height="38" rx="6" fill="#eceff1" stroke="#90a4ae"/><text x="1047" y="239" text-anchor="middle" fill="#222">D3-D4</text>
+    <rect x="992" y="345" width="110" height="38" rx="6" fill="#eceff1" stroke="#90a4ae"/><text x="1047" y="369" text-anchor="middle" fill="#222">D5-D6</text>
+  </g>
+  <circle cx="895" cy="420" r="13" fill="#2979ff" stroke="#0d47a1" stroke-width="2"/>
+  <text x="918" y="416" font-size="13" font-weight="bold" fill="#1b5e20">LED RGB GPIO45 (có sẵn)</text>
+  <text x="918" y="434" font-size="12" fill="#455a64">xanh lá OK · xanh dương bơm</text>
+  <text x="918" y="450" font-size="12" fill="#455a64">đỏ: lỗi / bồn cạn</text>
+  <text x="860" y="478" font-size="12" fill="#455a64">Tự bảo vệ: bơm ≤ 15 s · bồn cạn tắt bơm</text>
+  <text x="860" y="494" font-size="12" fill="#455a64">30 s không nghe Node A → tắt bơm, quạt</text>
+
+  <!-- relays -->
+  <g font-size="14">
+    <line x1="1102" y1="234" x2="1160" y2="234" stroke="#2e7d32" stroke-width="3"/>
+    <text x="1131" y="224" text-anchor="middle" font-size="12" fill="#1b5e20">GPIO6</text>
+    <rect x="1160" y="200" width="120" height="70" rx="8" fill="#fff" stroke="#37474f" stroke-width="2"/>
+    <text x="1220" y="228" text-anchor="middle" font-weight="bold">Relay bơm</text>
+    <text x="1220" y="250" text-anchor="middle" font-size="12" fill="#455a64">COM · NO</text>
+    <line x1="1280" y1="234" x2="1340" y2="234" stroke="#c62828" stroke-width="3"/>
+    <rect x="1340" y="200" width="130" height="70" rx="8" fill="#e8f5e9" stroke="#2e7d32" stroke-width="2"/>
+    <text x="1405" y="228" text-anchor="middle" font-weight="bold">Bơm chìm</text>
+    <text x="1405" y="250" text-anchor="middle" font-size="12" fill="#455a64">+ diode 1N4007</text>
+
+    <line x1="1102" y1="364" x2="1160" y2="364" stroke="#2e7d32" stroke-width="3"/>
+    <text x="1131" y="354" text-anchor="middle" font-size="12" fill="#1b5e20">GPIO8</text>
+    <rect x="1160" y="330" width="120" height="70" rx="8" fill="#fff" stroke="#37474f" stroke-width="2"/>
+    <text x="1220" y="358" text-anchor="middle" font-weight="bold">Relay quạt</text>
+    <text x="1220" y="380" text-anchor="middle" font-size="12" fill="#455a64">COM · NO</text>
+    <line x1="1280" y1="364" x2="1340" y2="364" stroke="#c62828" stroke-width="3"/>
+    <rect x="1340" y="330" width="130" height="70" rx="8" fill="#fff" stroke="#607d8b" stroke-width="2"/>
+    <text x="1405" y="358" text-anchor="middle" font-weight="bold">Quạt mini</text>
+    <text x="1405" y="380" text-anchor="middle" font-size="12" fill="#455a64">+ diode 1N4007</text>
+
+    <rect x="1160" y="440" width="310" height="56" rx="8" fill="#fff3e0" stroke="#e65100" stroke-width="2"/>
+    <text x="1315" y="464" text-anchor="middle" font-weight="bold" fill="#bf360c">Nguồn 5 V riêng cho bơm và quạt</text>
+    <text x="1315" y="484" text-anchor="middle" font-size="12" fill="#5d4037">không lấy từ board · GND chung với board</text>
+    <line x1="1220" y1="440" x2="1220" y2="400" stroke="#c62828" stroke-width="2" stroke-dasharray="5 4"/>
+    <line x1="1220" y1="330" x2="1220" y2="270" stroke="#c62828" stroke-width="2" stroke-dasharray="5 4"/>
+    <text x="1228" y="425" font-size="11" fill="#c62828">+5V → COM</text>
+    <text x="1228" y="305" font-size="11" fill="#c62828">+5V → COM</text>
+  </g>
+  <text x="1160" y="520" font-size="12" fill="#455a64">RELAY_ON = HIGH (relay kích mức thấp:</text><text x="1160" y="536" font-size="12" fill="#455a64">đổi 2 dòng RELAY_ON/OFF trong pins.h)</text>
+  <text x="1160" y="554" font-size="12" fill="#455a64">Tránh D9 (GPIO18) cho relay: lên cao lúc cấp nguồn</text>
+
+  <!-- ================= GATEWAY + CLOUD ================= -->
+  <line x1="525" y1="678" x2="525" y2="738" stroke="#37474f" stroke-width="3" marker-end="url(#ar)" marker-start="url(#ar)"/>
+  <text x="535" y="712" font-size="13" fill="#37474f">USB serial: JSON (số đo ↑, lệnh ↓)</text>
+  <rect x="400" y="740" width="250" height="110" rx="12" fill="#fafafa" stroke="#37474f" stroke-width="2.5"/>
+  <text x="525" y="770" text-anchor="middle" font-size="18" font-weight="bold">Máy tính — Gateway</text>
+  <text x="525" y="793" text-anchor="middle" font-size="13" fill="#455a64">gateway/main.py</text>
+  <text x="525" y="813" text-anchor="middle" font-size="13" fill="#455a64">chẩn đoán · hiệu chuẩn bồn</text>
+  <text x="525" y="833" text-anchor="middle" font-size="13" fill="#455a64">web http://localhost:8080</text>
+
+  <line x1="650" y1="795" x2="838" y2="795" stroke="#37474f" stroke-width="3" marker-end="url(#ar)" marker-start="url(#ar)"/>
+  <text x="744" y="784" text-anchor="middle" font-size="13" fill="#37474f">MQTT Gateway API</text>
+  <text x="744" y="815" text-anchor="middle" font-size="12" fill="#455a64">telemetry ↑ · RPC ↓</text>
+  <path d="M870,830 Q840,830 845,800 Q840,765 885,768 Q900,740 945,748 Q975,728 1010,752 Q1055,750 1055,790 Q1075,830 1030,830 z" fill="#e1f5fe" stroke="#0277bd" stroke-width="2.5"/>
+  <text x="955" y="790" text-anchor="middle" font-size="18" font-weight="bold" fill="#01579b">CoreIOT</text>
+  <text x="955" y="811" text-anchor="middle" font-size="12" fill="#01579b">SI-Gateway · SI-Sensor · SI-Actuator</text>
+
+  <!-- safety notes -->
+  <rect x="1110" y="600" width="360" height="250" rx="10" fill="#fffde7" stroke="#f9a825" stroke-width="2"/>
+  <text x="1130" y="628" font-size="16" font-weight="bold" fill="#e65100">Lưu ý khi lắp</text>
+  <g font-size="13" fill="#3e2723">
+    <text x="1130" y="654">• GPIO ESP32 không chịu 5 V; cảm biến analog</text>
+    <text x="1144" y="672">cấp 3V3.</text>
+    <text x="1130" y="696">• Cổng I2C (đỏ) chỉ cắm module I2C.</text>
+    <text x="1130" y="720">• Không cắm ánh sáng vào A2-A1 khi đất ở</text>
+    <text x="1144" y="738">A1-A0 (chung đường A1).</text>
+    <text x="1130" y="762">• Chỉ dùng ADC1 (GPIO1–10) khi bật Wi-Fi.</text>
+    <text x="1130" y="786">• Diode vạch trắng quay về cực dương motor.</text>
+    <text x="1130" y="810">• Board đặt cao hơn bồn, che nước.</text>
+    <text x="1130" y="834">• Ngắt nguồn trước khi đổi dây.</text>
+  </g>
+  <text x="750" y="935" text-anchor="middle" font-size="12.5" fill="#78909c">Relay: COM nối +5V nguồn riêng, NO nối cực + motor, cực − motor về GND nguồn. MAC/kênh lấy từ lần thử 19/12/2026 (kênh 11).</text>
+</svg>

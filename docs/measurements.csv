@@ -1,0 +1,15 @@
+stt,chi_so,cach_do,so_lan,muc_tieu,trung_binh,nho_nhat,lon_nhat,don_vi,ngay_do,ghi_chu
+1,Tre cam bien -> dashboard,tools/bench_latency.py (ts Gateway -> WebSocket CoreIOT),30,< 3 s,,,,ms,,
+2,Tre dieu khien setFan,video 60 fps tu luc bam den luc relay dong,20,< 2 s,,,,ms,,
+3,Dap ung readNow,tu luc bam den luc so moi hien (tools/bench_rpc.py + video),20,< 2 s,,,,ms,,
+4,Mat goi ESP-NOW,che do test 10 goi/s 500 goi tai 1/5/10/20 m (node_a_cli.py bench),4 x 500,< 2% o 10 m,,,,%,,
+5,Nhieu sieu am,mat nuoc yen 100 mau (node_a_cli.py sigma),100,ghi nhan,,,,mm,,
+6,Luu luong bom,coc chia vach,5,ghi nhan,,,,mL/s,,
+7,Chan doan loi,precision/recall tung nhan tren tap test; luat vs cay (ai/train.py),>= 10/nhan,> 90%,,,,%,,
+8,Thoi gian chan doan,tu luc bom den luc co ket qua (cycle_s trong cycles.csv),cung #7,<= 90 s,,,,s,,
+9,Khoa bom khi bon can,ha nuoc duoi nguong roi gui lenh bom,10,10/10 tu choi,,,,lan,,
+10,Thoi gian OTA,tu luc assign den UPDATED,5,ghi nhan,,,,s,,
+11,Chay lien tuc,8 gio; dem mat ket noi va tu phuc hoi (bang events),1,khong can thiep tay,,,,lan,,
+12,Relay luc khoi dong Node B,cap nguon lai va reset; quan sat relay bom,20,0 lan nha,,,,lan,,
+13,Hieu chuan am dat - moc UOT,dat trong chau tuoi dam cho 1 phut; readNow 4 lan lien tiep (Node A A4:CB:8F:F1:10:38),4,on dinh,2291,2290,2299,mV,19/12/2026,da luu NVS (calibrate wet)
+14,Hieu chuan am dat - moc KHO,que trong coc dat kho (vo vun); readNow 4 lan lien tiep,4,on dinh,1780,1776,1782,mV,19/12/2026,da luu NVS (calibrate dry); que ngoai khong khi = 0 mV
