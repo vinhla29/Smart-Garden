@@ -1,0 +1,4 @@
+var details = {};
+if (metadata.prevAlarmDetails != null) { details = JSON.parse(metadata.prevAlarmDetails); }
+details.cleared = true;
+return details;

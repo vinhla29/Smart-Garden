@@ -1,0 +1,7 @@
+// Nhanh Quat (T12): bat khi T > 32 hoac RH > 85; tat khi T < 30 va RH < 80 (co tre).
+// Chi gui lenh khi trang thai can doi: act_fan = telemetry "fan" moi nhat cua SI-Actuator
+if (msg.temp == null || msg.hum == null) { return []; }
+var fan = metadata.act_fan != null ? parseInt(metadata.act_fan) : -1;
+if ((msg.temp > 32 || msg.hum > 85) && fan != 1) { return ["On"]; }
+if (msg.temp < 30 && msg.hum < 80 && fan != 0) { return ["Off"]; }
+return [];

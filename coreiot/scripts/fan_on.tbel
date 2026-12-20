@@ -1,0 +1,1 @@
+return {msg: {method: "setFan", params: {state: true, src: "rule"}}, metadata: metadata, msgType: msgType};

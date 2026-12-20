@@ -1,0 +1,2 @@
+// Tao lenh RPC water cho SI-Actuator. Gateway tu chan lenh lap bang thoi gian nghi 5 phut
+return {msg: {method: "water", params: {sec: 5, src: "rule"}}, metadata: metadata, msgType: msgType};

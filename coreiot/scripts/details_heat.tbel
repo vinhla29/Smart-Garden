@@ -1,0 +1,1 @@
+return {temp: msg.temp, hum: msg.hum, nguong: 38};

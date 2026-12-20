@@ -1,0 +1,6 @@
+// Tuoi loi (T13): irrigation_result la NO_FLOW, MISDIRECTED, EXTERNAL hoac LOW_FLOW -> alarm Critical; OK -> xoa
+var r = msg.irrigation_result;
+if (r == null) { return []; }
+if (r == "NO_FLOW" || r == "MISDIRECTED" || r == "EXTERNAL" || r == "LOW_FLOW") { return ["Fault"]; }
+if (r == "OK") { return ["Ok"]; }
+return [];

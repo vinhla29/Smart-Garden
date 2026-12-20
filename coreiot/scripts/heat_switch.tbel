@@ -1,0 +1,5 @@
+// Nhiet cao (T13): T > 38 tao alarm; T < 37 xoa (tre 1 do de khong nhap nhay)
+if (msg.temp == null) { return []; }
+if (msg.temp > 38) { return ["High"]; }
+if (msg.temp < 37) { return ["Normal"]; }
+return [];

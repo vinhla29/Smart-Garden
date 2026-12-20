@@ -396,7 +396,7 @@
         "configurationVersion": 0,
         "configuration": {
           "scriptLang": "TBEL",
-          "tbelScript": "// Tuoi loi (T13): irrigation_result la NO_FLOW, MISDIRECTED hoac EXTERNAL -> alarm Critical; OK -> xoa\nvar r = msg.irrigation_result;\nif (r == null) { return []; }\nif (r == \"NO_FLOW\" || r == \"MISDIRECTED\" || r == \"EXTERNAL\") { return [\"Fault\"]; }\nif (r == \"OK\") { return [\"Ok\"]; }\nreturn [];\n",
+          "tbelScript": "// Tuoi loi (T13): irrigation_result la NO_FLOW, MISDIRECTED, EXTERNAL hoac LOW_FLOW -> alarm Critical; OK -> xoa\nvar r = msg.irrigation_result;\nif (r == null) { return []; }\nif (r == \"NO_FLOW\" || r == \"MISDIRECTED\" || r == \"EXTERNAL\" || r == \"LOW_FLOW\") { return [\"Fault\"]; }\nif (r == \"OK\") { return [\"Ok\"]; }\nreturn [];\n",
           "jsScript": "return [];"
         }
       },
@@ -413,7 +413,7 @@
         "configurationVersion": 0,
         "configuration": {
           "scriptLang": "TBEL",
-          "alarmDetailsBuildTbel": "return {ket_qua: msg.irrigation_result, delta_d_mm: msg.delta_d_mm, delta_soil: msg.delta_soil};\n",
+          "alarmDetailsBuildTbel": "return {ket_qua: msg.irrigation_result, delta_d_mm: msg.delta_d_mm, delta_soil: msg.delta_soil,\n        ml_du_kien: msg.ml_plan, ml_that: msg.ml_real};\n",
           "alarmDetailsBuildJs": "return {};",
           "useMessageAlarmData": false,
           "overwriteAlarmDetails": true,

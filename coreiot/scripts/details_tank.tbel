@@ -1,0 +1,1 @@
+return {dist_mm: msg.dist_mm, ghi_chu: "Bon can, Node B tu choi bom"};

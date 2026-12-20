@@ -1,0 +1,3 @@
+// Nhanh Tuoi (T12): dat kho hon soil_min (server attribute, mac dinh 35 %) va bon con nuoc
+var smin = metadata.ss_soil_min != null ? parseFloat(metadata.ss_soil_min) : 35.0;
+return msg.soil != null && msg.soil < smin && msg.tank_ok == 1;

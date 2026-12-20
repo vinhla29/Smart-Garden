@@ -1,0 +1,3 @@
+// Bon can (T13): tank_ok = 0 -> alarm
+if (msg.tank_ok == null) { return []; }
+return msg.tank_ok == 1 ? ["Ok"] : ["Empty"];
