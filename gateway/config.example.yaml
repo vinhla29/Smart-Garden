@@ -1,0 +1,44 @@
+# config.example.yaml - MAU cau hinh IoT Gateway (T08 T09 T10 T15 N06)
+# Chep thanh config.yaml roi dien token. config.yaml nam trong .gitignore, KHONG commit token.
+
+coreiot:
+  host: app.coreiot.io
+  port: 1883
+  gateway_token: "DAN_TOKEN_GATEWAY_VAO_DAY"   # device SI-Gateway (bat co "Is gateway")
+  devices:
+    sensor: SI-Sensor        # device con dai dien Node A (YoloUNO)
+    actuator: SI-Actuator    # device con dai dien Node B (YoloUNO)
+  profiles:
+    sensor: SI_Sensor
+    actuator: SI_Actuator
+
+node_a:
+  port: COM5                 # Windows "COM5", Linux "/dev/ttyACM0". Phat trien: socket://127.0.0.1:7700 + tools/sim_node_a.py
+  baud: 115200
+  cmd_timeout_s: 3.0         # ESP-NOW gui lai 3 lan mat toi da ~0.8 s
+  readnow_timeout_s: 2.0     # dac ta: readNow tra so moi trong 2 giay
+
+irrigation:                  # dac ta 6.1
+  t_pump: 5
+  settle_s: 5
+  soak_s: 60
+  rest_s: 300                # nghi 5 phut giua 2 chu ky
+  n_samples: 15
+  max_faults: 2              # 2 lan loi lien tiep -> khoa tuoi tu dong
+  collect_mode: false        # true khi thu du lieu (bo thoi gian nghi)
+  session: ""
+
+diagnose:                    # dac ta 6.3, 6.4. Dien lai sau khi hieu chuan
+  d_max_mm: 150              # d0 > d_max -> TANK_EMPTY. Trung voi D_MAX_MM trong firmware Node A
+  m_sat: 70
+  dd_min: 3.0                # = 3 sigma sieu am (100 mau, mat nuoc yen)
+  dm_min: 2.0                # = 3 sigma am dat
+  d_sd_max: 5.0
+  min_ok: 8
+  model_path: ../ai/model/tree.json   # chua co file -> dung nguong 3 sigma
+
+web:
+  host: 0.0.0.0
+  port: 8080
+
+data_dir: data
