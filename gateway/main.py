@@ -3,6 +3,7 @@ main.py - IoT Gateway he thong tuoi cay: khoi tao, ghep cac thanh phan. T08, T15
 
   Node A --USB serial--> NodeLink --> Gateway --> CoreIOT (MQTT Gateway API: SI-Sensor, SI-Actuator)
                                          |--> Irrigation (chu ky tuoi) --> Diagnoser (luat + cay quyet dinh)
+                                         |--> Tank (bang the tich bon, tuoi theo mL, hieu chuan bang bom)
                                          |--> EventStore (SQLite) --> web Flask (cong 8080)
   CoreIOT RPC --> on_rpc() --> NodeLink --> Node A --ESP-NOW--> Node B (bom, quat)
 
@@ -25,6 +26,7 @@ from diagnose import DiagConfig, Diagnoser
 from events import EventStore
 from irrigation import Irrigation, IrrigationConfig
 from node_link import NodeLink
+from tank import Calibrator, Tank, TankConfig
 
 log = logging.getLogger("gateway")
 SENSOR_KEYS = ("soil", "temp", "hum", "light", "dist_mm", "tank_ok", "soil_mv", "err")
@@ -71,8 +73,16 @@ class Gateway:
         if dcfg.model_path and not os.path.isabs(dcfg.model_path):
             dcfg.model_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), dcfg.model_path)
         self.diag = Diagnoser(dcfg)
+        tk = cfg.get("tank") or {}
+        self.tank_on = bool(tk.get("enabled", True))   # false: bo do the tich bon va tuoi theo mL, chi tuoi theo giay
+        self.tank = Tank(os.path.join(d, "tank.json") if self.tank_on else None,
+                         TankConfig.from_dict({k: v for k, v in tk.items() if k != "enabled"}), dcfg.d_max_mm, dcfg.dd_min)
+        dcfg.d_max_mm = self.tank.d_max   # muc dau hut da hieu chuan (neu co)
         self.irr = Irrigation(self.link, self.diag, self.store, IrrigationConfig.from_dict(cfg.get("irrigation")),
-                              on_result=self.on_result, on_phase=self.on_phase)
+                              on_result=self.on_result, on_phase=self.on_phase, tank=self.tank if self.tank_on else None)
+        self.calib = Calibrator(self.tank, self.link, self.irr,
+                                on_event=lambda kind, msg, level="info": self.event(kind, msg, level, self.dev_a),
+                                on_dmax=self._set_dmax)
         prof = ci.get("profiles") or {}
         self.cloud = CoreIOTGateway(ci["host"], int(ci.get("port", 1883)), ci["gateway_token"],
                                     {self.dev_s: prof.get("sensor", "SI_Sensor"),
@@ -91,6 +101,19 @@ class Gateway:
         self.link.stop()
         if self.start_cloud:
             self.cloud.stop()
+
+    def _set_dmax(self, d):
+        """Muc can moi (dau hut): Gateway chan doan theo muc nay, Node A khoa bom theo muc nay."""
+        self.diag.cfg.d_max_mm = d
+
+        def send():
+            try:
+                a = self.link.send("dmax", timeout=3.0, mm=d)
+                if not a.get("ok"):
+                    log.warning("Node A khong nhan dmax %.0f: %s", d, a.get("err"))
+            except (TimeoutError, ConnectionError) as e:
+                log.warning("Khong gui duoc dmax: %s", e)
+        threading.Thread(target=send, daemon=True).start()
 
     def event(self, kind, msg, level="info", device=None, data=None):
         log.info("[EVENT] %s %s", kind, msg)
@@ -135,7 +158,10 @@ class Gateway:
                        f"{'ok' if m.get('ok') else 'loi'}", "info", self.dev_a, m)
         elif t == "hello":
             with self.lock:
-                self.info = {k: m.get(k) for k in ("fw_title", "fw_version", "mac")}
+                self.info = {k: m.get(k) for k in ("fw_title", "fw_version", "mac", "dmax")}
+            want = self.tank.d_max if self.tank_on else self.diag.cfg.d_max_mm
+            if (self.tank.d_cut or not self.tank_on) and m.get("dmax") is not None and abs(m["dmax"] - want) > 0.5:
+                self._set_dmax(want)   # Node A moi nap / xoa NVS / doi config: gui lai muc can
             self.cloud.publish_attributes(self.dev_s, {"fw_title_running": m.get("fw_title"),
                                                        "fw_version_running": m.get("fw_version")})
         elif t == "ack" and "bench" in m:
@@ -150,8 +176,12 @@ class Gateway:
             prev_tank = self.data.get("tank_ok")
             prev_err = self.data.get("err") or 0
             self.data = dict(m, ts=now)
-        self.irr.note_tank(m.get("tank_ok"), bool((m.get("err") or 0) & 1))
-        self.cloud.publish_telemetry(self.dev_s, {k: m.get(k) for k in SENSOR_KEYS}, ts)
+        self.irr.note_tank(m.get("tank_ok"), bool((m.get("err") or 0) & 1), m.get("dist_mm"), m.get("soil"))
+        vals = {k: m.get(k) for k in SENSOR_KEYS}
+        v = self.tank.volume(m.get("dist_mm"))
+        if v is not None:   # bon da hieu chuan: so mL con lai tren muc hut
+            vals.update(water_ml=round(v), water_pct=round(100 * v / self.tank.capacity()))
+        self.cloud.publish_telemetry(self.dev_s, vals, ts)
         # loi sieu am cung lam tank_ok = 0: khong bao nham "bon can" (da co su kien loi cam bien ben duoi)
         if prev_tank is not None and prev_tank != m.get("tank_ok") and not ((m.get("err") or 0) | prev_err) & 1:
             self.event("tank", "Bon CAN (khoa bom)" if not m.get("tank_ok") else "Bon co nuoc lai",
@@ -191,7 +221,8 @@ class Gateway:
         lab = c["result"]
         vals = {"irrigation_result": lab, "delta_d_mm": c.get("dd"), "delta_soil": c.get("dm"),
                 "d0": c.get("d0"), "m0": c.get("m0"), "cycle_s": c.get("cycle_s"), "diag_by": c.get("by"),
-                "fault_lock": int(c.get("locked")), "phase": "idle"}
+                "fault_lock": int(c.get("locked")), "phase": "idle",
+                "ml_plan": c.get("ml_plan"), "ml_real": c.get("ml_real")}
         self.cloud.publish_telemetry(self.dev_a, vals)
         level = "info" if lab == "OK" else ("warn" if lab == "INCONCLUSIVE" else "fault")
         self.event("cycle", f"Chu ky #{c['id']} ({c['src']}): {lab} - {c['reason']}", level, self.dev_a,
@@ -230,11 +261,20 @@ class Gateway:
         if m == "getfwversion":
             with self.lock:
                 return f"{self.info.get('fw_title')} {self.info.get('fw_version')}"
-        if m == "water":
-            r = self.irr.request(p.get("sec"), p.get("src", "user"))
+        if m in ("water", "planwater", "gettank") and not self.tank_on and p.get("ml") is not None:
+            return {"accepted": False, "reason": "tuoi_ml_tat"}
+        if m == "water":   # {"sec": 5} hoac {"ml": 150} (bon da hieu chuan)
+            r = self.irr.request(p.get("sec"), p.get("src", "user"), p.get("ml"))
             if not r["accepted"] and not (p.get("src") == "rule" and r["reason"] in ("busy", "rest")):
                 self.event("water_reject", f"Tu choi tuoi ({p.get('src', 'user')}): {r['reason']}", "info", self.dev_a, r)
             return r
+        if m == "planwater":   # xem truoc: {"ml": 150} -> so giay, so dot, mL con lai
+            return self.tank.plan(float(p.get("ml", 0)), self.irr.d_now)
+        if m == "gettank":
+            with self.lock:
+                d = self.data.get("dist_mm")
+            s = self.tank.summary(d, self.data.get("soil"))
+            return {k: s[k] for k in ("ready", "ml_now", "pct", "capacity", "q", "t0", "suggest_ml")}
         if m == "stoppump":
             ack = self.irr.stop()
             return {"pump": int(bool(ack.get("pump"))), "ok": bool(ack.get("ok"))}
@@ -295,6 +335,8 @@ class Gateway:
                     "locked": self.irr.locked, "faults": self.irr.faults, "last": self.irr.last,
                     "collect": self.irr.cfg.collect_mode, "label": self.irr.label, "session": self.irr.cfg.session,
                     "diag": "tree" if self.diag.model else "rule", "rpc": list(self.cloud.rpc_log)[-8:],
+                    "tank": self.tank.summary(self.data.get("dist_mm"), self.data.get("soil")), "tank_on": self.tank_on,
+                    "calib": self.calib.status(),
                     "log": self.log_tail[-20:]}
 
 

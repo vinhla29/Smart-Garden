@@ -25,17 +25,31 @@ irrigation:                  # dac ta 6.1
   rest_s: 300                # nghi 5 phut giua 2 chu ky
   n_samples: 15
   max_faults: 2              # 2 lan loi lien tiep -> khoa tuoi tu dong
+  pulse_gap_s: 2             # nghi giua 2 dot bom khi lieu can hon 15 s
   collect_mode: false        # true khi thu du lieu (bo thoi gian nghi)
+  rule_sec: 0                # > 0: lenh tu dong (src=rule) bom so giay nay thay so giay RuleChain gui
   session: ""
 
 diagnose:                    # dac ta 6.3, 6.4. Dien lai sau khi hieu chuan
   d_max_mm: 150              # d0 > d_max -> TANK_EMPTY. Trung voi D_MAX_MM trong firmware Node A
   m_sat: 70
-  dd_min: 3.0                # = 3 sigma sieu am (100 mau, mat nuoc yen)
-  dm_min: 2.0                # = 3 sigma am dat
+  dd_min: 5.5                # = 3 sigma sieu am (100 mau, mat nuoc yen)
+  dm_min: 2.1                # = 3 sigma am dat
   d_sd_max: 5.0
   min_ok: 8
   model_path: ../ai/model/tree.json   # chua co file -> dung nguong 3 sigma
+
+tank:                        # bon nuoc theo mL (tank.py). Bang the tich luu o data/tank.json sau khi hieu chuan
+  enabled: false             # false: tat do the tich bon + tuoi theo mL, chi tuoi theo giay (bon hep do sieu am khong deu)
+  step_s: 3                  # moi buoc xa khi hieu chuan
+  settle_s: 4                # cho mat nuoc yen sau moi buoc
+  dose_max_ml: 500           # mot lan tuoi toi da
+  dose_min_ml: 20
+  soil_target: 45            # % am dat muon dat khi de xuat lieu (lenh src = rule dung lieu de xuat)
+  low_ratio: 0.5             # nuoc ra < 50 % du kien -> LOW_FLOW
+  weak_ratio: 0.3            # hieu chuan: 2 buoc xa ha mat nuoc < 30 % binh thuong = bom hut khi (toi dau hut)
+  margin_mm: 5               # muc can = muc dau hut - 5 mm, gui xuong Node A (lenh dmax)
+  shape: auto               # cylinder: bon thang dung (ong tru), tinh dien tich tu lan do nuoc
 
 web:
   host: 0.0.0.0

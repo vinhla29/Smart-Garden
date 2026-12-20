@@ -1,6 +1,7 @@
 """
 web.py - Flask tren Gateway. T10 (giam sat, dieu khien, chay khi mat CoreIOT) va N06 (trang /events: su kien loi
 ghi trong SQLite, xem lai, loc, xuat CSV). Lenh tu web di cung duong voi RPC: Gateway -> Node A -> ESP-NOW -> Node B.
+Trang /tank (web_tank.py): bon 3D, tuoi theo mL, hieu chuan bon.
 """
 from __future__ import annotations
 
@@ -8,6 +9,8 @@ import io
 import time
 
 from flask import Flask, Response, jsonify, request
+
+from web_tank import TANK_PAGE
 
 GT_LABELS = ("", "OK", "NO_FLOW", "MISDIRECTED", "EXTERNAL")
 
@@ -30,18 +33,19 @@ tr.fault td{background:#fdecea}tr.warn td{background:#fff6e5}
 
 PAGE = """<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Tuoi cay - Gateway</title>""" + CSS + """</head><body>
-<header><h1>Tưới cây tự chẩn đoán — IoT Gateway</h1><a href="/events">Nhật ký sự kiện →</a>
+<header><h1>Tưới cây tự chẩn đoán — IoT Gateway</h1><a href="/tank" id="lktank">Bồn nước 3D →</a><a href="/events">Nhật ký sự kiện →</a>
 <span class="pill" id="cloud">CoreIOT ?</span><span class="pill" id="na">Node A ?</span><span class="pill" id="nb">Node B ?</span></header>
 <main>
 <section class="card"><h2>Hiện trạng (Node A)</h2><table>
 <tr><td>Ẩm đất</td><td class="n" id="soil">-</td></tr><tr><td>Nhiệt độ / độ ẩm KK</td><td class="n" id="th">-</td></tr>
 <tr><td>Ánh sáng</td><td class="n" id="light">-</td></tr><tr><td>Khoảng cách tới mặt nước</td><td class="n" id="dist">-</td></tr>
-<tr><td>Bồn</td><td class="n" id="tank">-</td></tr><tr><td>Lỗi cảm biến</td><td class="n" id="err">-</td></tr>
+<tr><td>Bồn</td><td class="n" id="tank">-</td></tr><tr id="rwml"><td>Nước trong bồn</td><td class="n" id="wml">-</td></tr><tr><td>Lỗi cảm biến</td><td class="n" id="err">-</td></tr>
 <tr><td>Firmware</td><td class="n" id="fw">-</td></tr></table></section>
 
 <section class="card"><h2>Điều khiển (Node B)</h2>
 <div class="row">Bơm: <b id="pump">-</b> · Quạt: <b id="fan">-</b> · Chế độ: <b id="mode">-</b></div>
 <div class="row"><button class="p" onclick="act('/api/water',{sec:5})">Tưới 5 s (có chẩn đoán)</button><button onclick="act('/api/stop')">Dừng</button></div>
+<div class="row" id="rml"><input type="number" id="mlq" value="150" min="10" step="10" style="width:90px"> mL <button onclick="act('/api/water',{ml:+$('mlq').value})">Tưới theo mL</button></div>
 <div class="row"><button onclick="act('/api/fan',{state:true})">Bật quạt</button><button onclick="act('/api/fan',{state:false})">Tắt quạt</button>
 <button onclick="act('/api/mode',{auto:!S.auto})">Đổi chế độ</button></div>
 <div class="row"><button onclick="readNow()">Đọc ngay</button><button onclick="act('/api/clear')">Xóa lỗi</button></div>
@@ -66,11 +70,13 @@ const $=i=>document.getElementById(i);let S={};let colSet=false;
 const f=(v,u='',d=1)=>v===null||v===undefined?'-':(+v).toFixed(d)+u;
 const ob=v=>v?'<span class="on">BẬT</span>':'<span class="off">TẮT</span>';
 async function refresh(){try{S=await (await fetch('/api/status')).json();const d=S.data||{},a=S.act||{},l=S.last||{};
+['lktank','rwml','rml'].forEach(i=>$(i).style.display=S.tank_on===false?'none':'');
 $('cloud').textContent='CoreIOT '+(S.coreiot?'OK':'mất');$('na').textContent='Node A '+(S.node_a.link?'USB OK':'mất');
 $('nb').textContent='Node B '+(a.link_b?'OK':'mất');
 $('soil').textContent=f(d.soil,' %');$('th').textContent=f(d.temp,' °C')+' / '+f(d.hum,' %');$('light').textContent=f(d.light,' %',0);
 $('dist').textContent=f(d.dist_mm,' mm',0);$('tank').innerHTML=d.tank_ok?'<span class="on">còn nước</span>':'<span class="bad">CẠN</span>';
-$('err').textContent=d.err?d.err:'không';$('fw').textContent=(S.node_a.fw_title||'-')+' '+(S.node_a.fw_version||'');
+$('err').textContent=d.err?d.err:'không';const tk=S.tank||{};
+$('wml').textContent=tk.ml_now!=null?f(tk.ml_now,' mL',0)+' ('+tk.pct+' %)':(tk.ready?'-':'chưa hiệu chuẩn');$('fw').textContent=(S.node_a.fw_title||'-')+' '+(S.node_a.fw_version||'');
 $('pump').innerHTML=ob(a.pump);$('fan').innerHTML=ob(a.fan);$('mode').textContent=S.auto?'tự động':'tay';
 $('res').innerHTML=l.result?('<span class="'+(l.result=='OK'?'on':(l.result=='INCONCLUSIVE'?'warn':'bad'))+'">'+l.result+'</span>'):'-';
 $('reason').textContent=l.reason||'';$('phase').textContent=S.phase;$('dd').textContent=f(l.dd,' mm');$('dm').textContent=f(l.dm,' %');
@@ -139,9 +145,39 @@ def create_app(gw):
     def status():
         return jsonify(gw.snapshot())
 
+    @app.get("/tank")
+    def tank_page():
+        if not gw.tank_on:
+            return '<meta charset="utf-8"><p style="font-family:sans-serif">Đã tắt đo bồn và tưới theo mL (config <code>tank: enabled: false</code>). <a href="/">Về bảng điều khiển</a></p>'
+        return TANK_PAGE.replace("%CSS%", CSS)
+
     @app.post("/api/water")
     def water():
-        return rpc(gw.dev_a, "water", {"sec": body().get("sec", 5), "src": "user"})
+        b = body()
+        p = {"ml": b["ml"]} if b.get("ml") is not None else {"sec": b.get("sec", 5)}
+        return rpc(gw.dev_a, "water", dict(p, src="user"))
+
+    @app.get("/api/tank/plan")
+    def tank_plan():
+        try:
+            ml = float(request.args.get("ml", 0))
+        except ValueError:
+            return jsonify(error="ml_khong_hop_le")
+        return jsonify(gw.tank.plan(ml, gw.irr.d_now))
+
+    @app.post("/api/tank/calib/<action>")
+    def tank_calib(action):
+        if not gw.tank_on:
+            return jsonify(ok=False, error="tuoi_ml_tat")
+        if action == "start":
+            r = gw.calib.start()
+        elif action == "poured":
+            r = gw.calib.poured(body().get("ml"))
+        elif action == "cancel":
+            r = gw.calib.cancel()
+        else:
+            return jsonify(ok=False, error="not_found"), 404
+        return jsonify(r)
 
     @app.post("/api/stop")
     def stop():

@@ -14,7 +14,8 @@ import time
 
 EVENT_COLS = ["id", "ts", "kind", "level", "device", "msg", "data"]
 CYCLE_COLS = ["id", "ts_start", "ts_end", "src", "t_pump", "d0", "d1", "m0", "m1", "dd", "dm", "d_sd",
-              "result", "by", "reason", "cycle_s", "label", "session"]
+              "result", "by", "reason", "cycle_s", "label", "session", "ml_req", "ml_plan", "ml_real", "n_pulse"]
+NEW_CYCLE_COLS = {"ml_req": "REAL", "ml_plan": "REAL", "ml_real": "REAL", "n_pulse": "INTEGER"}
 
 
 class EventStore:
@@ -28,6 +29,10 @@ class EventStore:
             self.db.execute("CREATE TABLE IF NOT EXISTS cycles (id INTEGER PRIMARY KEY AUTOINCREMENT, ts_start REAL,"
                             " ts_end REAL, src TEXT, t_pump REAL, d0 REAL, d1 REAL, m0 REAL, m1 REAL, dd REAL, dm REAL,"
                             " d_sd REAL, result TEXT, by TEXT, reason TEXT, cycle_s REAL, label TEXT, session TEXT)")
+            have = {r[1] for r in self.db.execute("PRAGMA table_info(cycles)")}
+            for col, typ in NEW_CYCLE_COLS.items():   # file events.db cu: them cot tuoi theo mL
+                if col not in have:
+                    self.db.execute(f"ALTER TABLE cycles ADD COLUMN {col} {typ}")
             self.db.commit()
 
     def add_event(self, kind, msg, level="info", device=None, data=None, ts=None):

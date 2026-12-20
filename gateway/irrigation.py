@@ -4,16 +4,21 @@ irrigation.py - may trang thai chu ky tuoi, chay o luong rieng (dac ta 6.1). T09
   kiem tra -> do truoc (d0, m0: trung vi 15 mau) -> bom T_pump -> cho 5 s -> do d1
            -> cho ngam T_soak = 60 s -> do m1 -> phan loai -> ghi nhat ky, day ket qua len CoreIOT
 RPC water duoc tra loi NGAY (nhan / tu choi kem ly do); ket qua gui sau bang telemetry.
+Tuoi theo mL (tank.py): lieu doi ra cac dot bom <= 15 s (lam tron len 0,1 s). Bon da hieu chuan thi so nuoc ra that
+voi du kien: ra < 50 % -> LOW_FLOW (nghet ong / bom yeu). Lenh tu RuleChain (src = rule) dung lieu de xuat neu co.
 Hai lan loi lien tiep -> khoa tuoi tu dong (src = rule) cho den khi nguoi dung bam "Xoa loi".
 """
 from __future__ import annotations
 
 import logging
+import math
 import threading
 import time
 from dataclasses import dataclass, fields
 
 from diagnose import FAULT_CODE, FAULTS
+
+FAULT_LABELS = FAULTS + ("SENSOR_FAULT", "LOW_FLOW")
 
 log = logging.getLogger("irrigation")
 
@@ -26,9 +31,11 @@ class IrrigationConfig:
     rest_s: float = 300.0     # thoi gian nghi giua 2 chu ky
     n_samples: int = 15
     max_faults: int = 2
+    pulse_gap_s: float = 2.0     # nghi giua 2 dot bom khi lieu can hon 15 s
     collect_mode: bool = False   # thu du lieu: bo thoi gian nghi
     time_scale: float = 1.0      # chi dung trong test (< 1 de chay nhanh)
     session: str = ""            # ten buoi thu du lieu (tach tap train / test)
+    rule_sec: float = 0.0        # > 0: lenh tu dong (src=rule) bom so giay nay thay cho so giay RuleChain gui
 
     @classmethod
     def from_dict(cls, d):
@@ -37,8 +44,8 @@ class IrrigationConfig:
 
 
 class Irrigation:
-    def __init__(self, link, diag, store, cfg: IrrigationConfig, on_result=None, on_phase=None):
-        self.link, self.diag, self.store, self.cfg = link, diag, store, cfg
+    def __init__(self, link, diag, store, cfg: IrrigationConfig, on_result=None, on_phase=None, tank=None):
+        self.link, self.diag, self.store, self.cfg, self.tank = link, diag, store, cfg, tank
         self.on_result = on_result or (lambda c: None)
         self.on_phase = on_phase or (lambda p: None)
         self.lock = threading.Lock()
@@ -54,12 +61,29 @@ class Irrigation:
         self.tank_ok = True
         self.us_err = False           # sieu am mat phan hoi: tank_ok = 0 nhung KHONG phai bon can
         self.label = ""               # nhan that khi thu du lieu (OK/NO_FLOW/...)
+        self.d_now = self.soil_now = None   # ban tin data moi nhat (lap ke hoach tuoi theo mL)
         self._manual = False
 
     # ---------------------------------------------------------------- lenh
-    def request(self, sec=None, src="user"):
-        """Kiem tra va bat dau chu ky. Tra ve ngay {"accepted": bool, "reason": ...}."""
-        sec = int(sec or self.cfg.t_pump)
+    def request(self, sec=None, src="user", ml=None):
+        """Kiem tra va bat dau chu ky. Tra ve ngay {"accepted": bool, "reason": ...}.
+        sec: so giay bom (0,1..15). ml: luong nuoc (can bon da hieu chuan), uu tien hon sec."""
+        plan = None
+        if ml is None and src == "rule" and self.tank is not None:
+            ml = self.tank.suggest(self.soil_now, self.diag.cfg.m_sat)   # None khi chua hoc du
+        if ml is not None:
+            plan = self.tank.plan(ml, self.d_now) if self.tank is not None else {"error": "chua_hieu_chuan"}
+            if "error" in plan:
+                return dict(plan, accepted=False, reason=plan.pop("error"))
+            pulses = plan["pulses"]
+        else:
+            if src == "rule" and self.cfg.rule_sec > 0:
+                sec = self.cfg.rule_sec
+            sec = float(sec or self.cfg.t_pump)
+            if not 0.1 <= sec <= 15:
+                return {"accepted": False, "reason": "sec_1_15"}
+            sec = int(sec) if sec == int(sec) else round(sec, 1)
+            pulses = [sec]
         with self.lock:
             if src == "rule" and not self.auto:
                 return {"accepted": False, "reason": "manual_mode"}
@@ -72,15 +96,17 @@ class Irrigation:
                 return {"accepted": False, "reason": "rest", "rest_left_s": round(left)}
             if not self.tank_ok and not self.us_err:   # loi sieu am: de chu ky do va bao SENSOR_FAULT
                 return {"accepted": False, "reason": "tank_empty"}
-            if not 1 <= sec <= 15:
-                return {"accepted": False, "reason": "sec_1_15"}
             self.phase = "starting"
             self.abort.clear()
             self._manual = False
-            self.cycle = {"ts_start": time.time(), "src": src, "t_pump": sec, "label": self.label,
-                          "session": self.cfg.session}
-        threading.Thread(target=self._run, args=(sec,), daemon=True, name="cycle").start()
-        return {"accepted": True, "sec": sec}
+            self.cycle = {"ts_start": time.time(), "src": src, "t_pump": round(sum(pulses), 1), "pulses": pulses,
+                          "n_pulse": len(pulses), "label": self.label, "session": self.cfg.session}
+            if plan:
+                self.cycle.update(ml_req=plan["ml_req"], ml_plan=plan["ml_plan"])
+        threading.Thread(target=self._run, args=(pulses,), daemon=True, name="cycle").start()
+        if plan:
+            return {"accepted": True, "ml": plan["ml_plan"], "sec": plan["t_total"], "pulses": pulses}
+        return {"accepted": True, "sec": pulses[0]}
 
     def stop(self):
         if self.phase != "idle":
@@ -93,9 +119,10 @@ class Irrigation:
         self.link.send_state(fault=0)
         self.store.add_event("clear_fault", "Nguoi dung xoa khoa loi", device="SI-Actuator")
 
-    def note_tank(self, ok, us_err=False):
+    def note_tank(self, ok, us_err=False, d=None, soil=None):
         self.tank_ok = bool(ok)
         self.us_err = bool(us_err)
+        self.d_now, self.soil_now = d, soil
 
     def note_pump(self, on, src):
         """Bom bat ma khong phai do chu ky nay -> co bom tay trong luc do."""
@@ -122,7 +149,7 @@ class Irrigation:
         tmo = 3.0 + self.cfg.n_samples * 0.15
         return self.link.send("measure", timeout=tmo, n=self.cfg.n_samples)
 
-    def _run(self, sec):
+    def _run(self, pulses):
         c = self.cycle
         self.link.send_state(busy=1)
         try:
@@ -132,14 +159,21 @@ class Irrigation:
             pre = self.diag.pre_check(m)
             if pre:
                 return self._finish(c, pre[0], "guard", pre[1])
+            if self.tank is not None and self.tank.ready:
+                if c.get("ml_plan") and c["ml_plan"] > (self.tank.volume(c["d0"]) or 0):
+                    return self._finish(c, "TANK_EMPTY", "guard", f"khong du {c['ml_plan']:.0f} mL trong bon")
+                c.setdefault("ml_plan", self.tank.expected(pulses))
             self._set_phase("pump")
-            ack = self.link.send("water", timeout=3.0, sec=sec)
-            if not ack.get("ok"):
-                err = ack.get("err", "no_ack_b")
-                lab = "TANK_EMPTY" if err == "tank_empty" else "INCONCLUSIVE"
-                return self._finish(c, lab, "guard", f"Node B tu choi bom: {err}")
-            c["t0"] = time.time()
-            self._wait(sec)
+            for i, t in enumerate(pulses):
+                # sec cho firmware cu, ds (0,1 s) cho firmware moi
+                ack = self.link.send("water", timeout=3.0, sec=math.ceil(t), ds=int(round(t * 10)))
+                if not ack.get("ok"):
+                    err = ack.get("err", "no_ack_b")
+                    lab = "TANK_EMPTY" if err == "tank_empty" and i == 0 else "INCONCLUSIVE"
+                    return self._finish(c, lab, "guard", f"Node B tu choi dot bom {i + 1}: {err}")
+                if i == 0:
+                    c["t0"] = time.time()
+                self._wait(t + (self.cfg.pulse_gap_s if i < len(pulses) - 1 else 0))
             self._set_phase("settle")
             self._wait(self.cfg.settle_s)
             self._set_phase("measure1")
@@ -152,6 +186,21 @@ class Irrigation:
             c["m1"] = m2.get("soil")
             c["manual"] = self._manual
             lab, by, why = self.diag.classify(c)
+            if self.tank is not None and self.tank.pts:
+                c["ml_real"] = self.tank.delivered(c["d0"], c["d1"])
+                exp = c.get("ml_plan")
+                v0 = self.tank.volume(c["d0"])
+                if exp and v0 is not None and lab in ("NO_FLOW", "EXTERNAL"):
+                    dd_exp = self.tank.level(max(0.0, v0 - exp)) - c["d0"]
+                    if dd_exp < 1.5 * self.diag.cfg.dd_min:   # "muc khong ha" khong tin duoc
+                        lab, by, why = "INCONCLUSIVE", "tank", (f"lieu {exp:.0f} mL chi lam mat nuoc ha ~{dd_exp:.1f} mm "
+                                                                f"< 1,5 x nguong {self.diag.cfg.dd_min} mm: tang lieu")
+                if lab == "OK" and exp and c["ml_real"] is not None and c["ml_real"] < self.tank.cfg.low_ratio * exp:
+                    lab, by, why = "LOW_FLOW", "tank", (f"nuoc ra {c['ml_real']:.0f} mL < "
+                                                        f"{self.tank.cfg.low_ratio:.0%} du kien {exp:.0f} mL")
+            d1, dmax = c.get("d1"), self.diag.cfg.d_max_mm
+            if lab in ("OK", "LOW_FLOW") and d1 is not None and d1 > dmax:   # het nuoc giua chung: Node B tu tat
+                lab, by, why = "TANK_EMPTY", "guard", f"bon can giua chung, Node B tat bom: d1 = {d1:.0f} > {dmax:.0f} mm"
             return self._finish(c, lab, by, why)
         except InterruptedError as e:
             return self._finish(c, "INCONCLUSIVE", "guard", str(e))
@@ -169,7 +218,7 @@ class Irrigation:
                  dm=None if m0 is None or m1 is None else round(m1 - m0, 2),
                  cycle_s=round((now - c.get("t0", c["ts_start"])) / max(self.cfg.time_scale, 1e-9), 1))
         with self.lock:
-            if label in FAULTS or label == "SENSOR_FAULT":
+            if label in FAULT_LABELS:
                 self.faults += 1
             elif label == "OK":
                 self.faults = 0
@@ -178,6 +227,12 @@ class Irrigation:
                 self.lock_code = FAULT_CODE.get(label, 0)
             c["locked"] = self.locked
             c["id"] = self.store.add_cycle(c)
+        if label == "OK" and self.tank is not None and self.tank.pts:
+            try:
+                self.tank.learn(c, self.diag.cfg.m_sat)
+            except Exception:
+                log.exception("Hoc luu luong loi")
+        with self.lock:
             self.last = dict(c)
             self.last_end = now
             self.phase = "idle"

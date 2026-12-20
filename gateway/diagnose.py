@@ -17,7 +17,8 @@ LABELS = ("OK", "NO_FLOW", "MISDIRECTED", "EXTERNAL")
 FAULTS = ("NO_FLOW", "MISDIRECTED", "EXTERNAL")
 FEATURES = ("dd", "dm", "t_pump", "d0", "m0")
 # ma loi gui xuong Node B (byte fault cua goi ESP-NOW)
-FAULT_CODE = {"OK": 0, "NO_FLOW": 1, "MISDIRECTED": 2, "EXTERNAL": 3, "TANK_EMPTY": 4, "SENSOR_FAULT": 5}
+# LOW_FLOW: nuoc ra < 50 % du kien theo bang the tich bon (irrigation.py, tank.py)
+FAULT_CODE = {"OK": 0, "NO_FLOW": 1, "MISDIRECTED": 2, "EXTERNAL": 3, "TANK_EMPTY": 4, "SENSOR_FAULT": 5, "LOW_FLOW": 6}
 
 
 @dataclass
